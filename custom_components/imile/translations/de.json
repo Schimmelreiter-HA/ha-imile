@@ -1,0 +1,138 @@
+{
+  "title": "iMile",
+  "config": {
+    "step": {
+      "user": {
+        "title": "iMile einrichten",
+        "description": "iMile braucht weder Konto noch Postleitzahl, der Hub wird sofort angelegt. Pakete fügst du danach in den Optionen oder mit der Aktion `imile.track_parcel` hinzu."
+      }
+    },
+    "abort": {
+      "already_configured": "iMile ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "iMile-Optionen",
+        "menu_options": {
+          "parcels": "Pakete",
+          "settings": "Einstellungen"
+        }
+      },
+      "parcels": {
+        "title": "Pakete verwalten",
+        "data": {
+          "tracking_codes": "Sendungsnummern"
+        }
+      },
+      "settings": {
+        "title": "Einstellungen",
+        "data": {
+          "delivered_filter_type": "Zugestellte Pakete: filtern nach",
+          "delivered_filter_amount": "Zugestellte Pakete: Anzahl",
+          "include_history": "Statusverlauf aufnehmen"
+        }
+      }
+    },
+    "error": {
+      "invalid_tracking_code": "Das sieht nicht nach einer iMile-Sendungsnummer aus.",
+      "already_tracked": "Dieses Paket wird bereits verfolgt."
+    }
+  },
+  "selector": {
+    "delivered_filter_type": {
+      "options": {
+        "days": "Tage",
+        "parcels": "Anzahl der Pakete"
+      }
+    }
+  },
+  "services": {
+    "track_parcel": {
+      "name": "Paket verfolgen",
+      "description": "Verfolgt ein Paket anhand seiner iMile-Sendungsnummer.",
+      "fields": {
+        "tracking_code": {
+          "name": "Sendungsnummer",
+          "description": "Die iMile-Sendungsnummer."
+        },
+        "contents": {
+          "name": "Inhalt",
+          "description": "Was im Paket ist, in eigenen Worten. Ein erneuter Aufruf ersetzt den Text, ein leerer Text löscht ihn."
+        }
+      }
+    },
+    "untrack_parcel": {
+      "name": "Paket nicht mehr verfolgen",
+      "description": "Beendet die Verfolgung eines Pakets.",
+      "fields": {
+        "tracking_code": {
+          "name": "Sendungsnummer",
+          "description": "Die iMile-Sendungsnummer."
+        }
+      }
+    },
+    "update_contents": {
+      "name": "Paketinhalt ändern",
+      "description": "Legt fest, was in einem Paket ist. Ein leerer Text löscht die Angabe.",
+      "fields": {
+        "tracking_code": {
+          "name": "Sendungsnummer",
+          "description": "Die iMile-Sendungsnummer."
+        },
+        "contents": {
+          "name": "Inhalt",
+          "description": "Was im Paket ist, in eigenen Worten."
+        }
+      }
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "parcel_registered": "Ein Paket wurde angemeldet",
+      "parcel_status_changed": "Der Status eines Pakets hat sich geändert",
+      "parcel_delivered": "Ein Paket wurde zugestellt",
+      "parcel_delivery_time_changed": "Die erwartete Zustellzeit eines Pakets hat sich geändert"
+    }
+  },
+  "entity": {
+    "button": {
+      "refresh": {
+        "name": "Aktualisieren"
+      }
+    },
+    "calendar": {
+      "deliveries": {
+        "name": "Zustellungen"
+      }
+    },
+    "sensor": {
+      "incoming_parcels": {
+        "name": "Eingehende Pakete",
+        "unit_of_measurement": "Pakete"
+      },
+      "en_route_to_pickup_point": {
+        "name": "Unterwegs zum Abholort",
+        "unit_of_measurement": "Pakete"
+      },
+      "awaiting_pickup": {
+        "name": "Abholbereit",
+        "unit_of_measurement": "Pakete"
+      },
+      "next_delivery": {
+        "name": "Nächste Zustellung"
+      },
+      "delivered_parcels": {
+        "name": "Zugestellte Pakete",
+        "unit_of_measurement": "Pakete"
+      },
+      "last_update": {
+        "name": "Letzte erfolgreiche Aktualisierung"
+      },
+      "parcel": {
+        "name": "Paket {barcode}"
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "domain": "imile",
+  "name": "iMile",
+  "categories": [
+    "productivity_information"
+  ],
+  "codeowners": [
+    "@Schimmelreiter"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/Schimmelreiter-HA/ha-imile",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/Schimmelreiter-HA/ha-imile/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.1"
+}
