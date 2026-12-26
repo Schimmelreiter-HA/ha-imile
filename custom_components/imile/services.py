@@ -8,7 +8,7 @@ sets or clears the text describing what is in a parcel, tracked or not.
 
 from __future__ import annotations
 
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
@@ -17,6 +17,7 @@ import voluptuous as vol
 from .config_flow import normalize_tracking_code, valid_tracking_code
 from .const import CONF_CONTENTS, CONF_PARCELS, CONF_TRACKING_CODE, DOMAIN
 from .contents import ContentsStore
+from .coordinator import ImileCoordinator
 
 SERVICE_TRACK_PARCEL = "track_parcel"
 SERVICE_UNTRACK_PARCEL = "untrack_parcel"
@@ -33,7 +34,7 @@ _UNTRACK_SCHEMA = vol.Schema({vol.Required(CONF_TRACKING_CODE): cv.string})
 _UPDATE_CONTENTS_SCHEMA = _TRACK_SCHEMA
 
 
-def _resolve_entry(hass: HomeAssistant):
+def _resolve_entry(hass: HomeAssistant) -> ConfigEntry:
     """Return the single iMile hub, or raise when it is not set up."""
     entries = hass.config_entries.async_entries(DOMAIN)
     if not entries:
@@ -41,14 +42,14 @@ def _resolve_entry(hass: HomeAssistant):
     return entries[0]
 
 
-def _loaded_coordinator(entry):
+def _loaded_coordinator(entry: ConfigEntry) -> ImileCoordinator:
     """Return the coordinator of a set-up entry, or raise when it is not loaded."""
     if entry.state is not ConfigEntryState.LOADED:
         raise ServiceValidationError("iMile is not loaded")
     return entry.runtime_data.coordinator
 
 
-def _contents_store(entry) -> ContentsStore | None:
+def _contents_store(entry: ConfigEntry) -> ContentsStore | None:
     """Return the entry's contents store, or ``None`` when it is not loaded."""
     if entry.state is not ConfigEntryState.LOADED:
         return None

@@ -36,7 +36,8 @@ Polling: every 15 minutes while a parcel is out for delivery, every 45 minutes o
 | 1003 with "out for delivery" | `out_for_delivery` |
 | 1003 with "pickup code" | `at_pickup_point` |
 | 1003 with a failed attempt | `problem` |
-| 2060, 2067 | `delivered` |
+| 1003 with a round that is postponed | `in_transit` |
+| 2060, 2067 | `delivered`, unless the text says it went back to the sender or was only loaded |
 | 2084, 1008, 2065 | `returning` |
 
 `raw_status` is iMile's English text, without the driver's phone number.
@@ -47,7 +48,7 @@ Polling: every 15 minutes while a parcel is out for delivery, every 45 minutes o
 
 ## What is confirmed
 
-The answer format and stages 1001 and 2004 were seen on a real German parcel (December 2026). The other stages and texts follow the documentation of [universal-parcel-scraper](https://github.com/plhery/universal-parcel-scraper/tree/main/carriers/imile); no code was taken from it.
+Seen on real parcels: the answer format and stages 1001, 2004, 1002, 1003, 2060, 1008 and 2065. Not seen yet: stages 2005, 2067 and 2084 and the texts about a pickup point. The first time one of these decides a status, the log asks you to report whether it was right.
 
 iMile answers unknown numbers with a captcha request. The integration never answers it and treats such a number as not known yet. Scan times have no zone: they are read in the recipient country's, or in Home Assistant's own for countries with several.
 

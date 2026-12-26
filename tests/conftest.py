@@ -25,6 +25,7 @@ def reset_one_shot_warnings():
     """
     parcels._unmapped_stages_logged.clear()
     parcels._unparseable_times_logged.clear()
+    parcels._unseen_logged.clear()
 
 
 if sys.platform == "win32":

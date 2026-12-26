@@ -61,6 +61,14 @@ T = "2026-12-23 10:00:00"
         (1003, "<Bad Address>", ParcelStatus.PROBLEM),
         (1003, "WA-Incorrect House Number", ParcelStatus.PROBLEM),
         (1003, "【Contact Error】need to return.", ParcelStatus.PROBLEM),
+        (1003, "Invalid number", ParcelStatus.PROBLEM),
+        (1003, "Uncontactable-No Answer/Switched off", ParcelStatus.PROBLEM),
+        (1003, "The company/store is closed", ParcelStatus.PROBLEM),
+        (1003, "Route not completed", ParcelStatus.IN_TRANSIT),
+        (1003, "DA Lack of capacity", ParcelStatus.IN_TRANSIT),
+        (1003, "Lost order", None),
+        (2060, "Package was returned to the sender", ParcelStatus.RETURNING),
+        (2060, "Loading completed. LM vendor: X", ParcelStatus.IN_TRANSIT),
         (2060, "【DS】Your package was received.", ParcelStatus.DELIVERED),
         (
             None,
@@ -74,6 +82,40 @@ T = "2026-12-23 10:00:00"
 )
 def test_event_status(stage, text, expected):
     assert map_event_status(event(stage, T, text)) is expected
+
+
+@pytest.mark.parametrize(
+    ("scan", "expected", "logged"),
+    [
+        (event(2005, T, "Picked up."), ParcelStatus.IN_TRANSIT, "stage 2005"),
+        (event(2067, T, "Done."), ParcelStatus.DELIVERED, "stage 2067"),
+        (event(2084, T, "Third attempt."), ParcelStatus.RETURNING, "stage 2084"),
+        (
+            event(1003, T, "Please use your pickup code"),
+            ParcelStatus.AT_PICKUP_POINT,
+            "pickup text",
+        ),
+        (event(2060, T, "Hm."), ParcelStatus.DELIVERED, "stage 2060 with an unfam"),
+    ],
+)
+def test_unconfirmed_mappings_warn_once(scan, expected, logged, caplog):
+    assert map_event_status(scan) is expected
+    assert map_event_status(scan) is expected
+    assert caplog.text.count(f"iMile {logged}") == 1
+
+
+def test_confirmed_mappings_do_not_warn(caplog):
+    for sample in (delivered_sample, out_for_delivery_sample, failed_sample):
+        normalize_parcel(sample())
+    assert "decided a parcel's status" not in caplog.text
+
+
+def test_the_requested_number_is_the_barcode_and_raw_stays_untouched():
+    raw = active_sample("PARTNER1")
+    result = normalize_parcel(raw, tracking_code="ASKED")
+    assert result["barcode"] == "ASKED"
+    assert result["url"].endswith("waybillNo=ASKED")
+    assert result["raw"] == raw
 
 
 def test_unknown_stage_warns_once_and_uses_the_text(caplog):
@@ -142,7 +184,9 @@ def test_a_failed_attempt_or_a_later_day_ends_the_booking():
     moved = event(
         1002, "2026-12-24 08:00:00", "Your order has been shipped from 【DC】."
     )
+    postponed = event(1003, "2026-12-23 13:00:00", "Route not completed")
     assert _booked(failed)["planned_from"] is None
+    assert _booked(postponed)["planned_from"] is None
     assert _booked(moved)["planned_from"] is None
 
 

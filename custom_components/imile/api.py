@@ -8,11 +8,14 @@ as "nothing known yet": this integration never answers a captcha.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 import aiohttp
 
 from .const import REQUEST_SPACING_SECONDS, TRACKING_API_URL
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class ImileApiError(Exception):
@@ -31,6 +34,7 @@ class ImileApiClient:
         """Initialise the client with an aiohttp session."""
         self._session = session
         self._turn = asyncio.Lock()
+        self._captcha_warned = False
 
     async def async_get_parcel(self, tracking_code: str) -> dict[str, Any] | None:
         """Fetch one parcel, or ``None`` while iMile has nothing to say about it.
@@ -67,6 +71,14 @@ class ImileApiClient:
             return None
         if not isinstance(parcel, dict):
             raise ImileApiError("unexpected body (resultObject is not an object)")
-        if parcel.get("captchaCheck") or not parcel.get("trackInfos"):
+        if parcel.get("captchaCheck"):
+            if not self._captcha_warned:
+                self._captcha_warned = True
+                _LOGGER.warning(
+                    "iMile answered a lookup with a captcha; it does that for a"
+                    " number it does not know, but also when it blocks lookups"
+                )
+            return None
+        if not parcel.get("trackInfos"):
             return None
         return parcel

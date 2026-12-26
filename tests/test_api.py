@@ -62,3 +62,10 @@ async def test_malformed_bodies_raise(body, pause):
 async def test_http_error_raises():
     with pytest.raises(ImileApiError):
         await _client({}, 429).async_get_parcel(ACTIVE_CODE)
+
+
+async def test_a_captcha_answer_warns_once(caplog):
+    client = _client(envelope(captcha_sample()))
+    await client.async_get_parcel(ACTIVE_CODE)
+    await client.async_get_parcel(ACTIVE_CODE)
+    assert caplog.text.count("answered a lookup with a captcha") == 1

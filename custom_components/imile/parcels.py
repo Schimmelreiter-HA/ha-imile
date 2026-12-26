@@ -30,34 +30,43 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-# iMile's ``trackStage`` -> canonical ParcelStatus. 1001 was seen live on
-# 2026-12-17; the meaning of the others is documented by
-# https://github.com/plhery/universal-parcel-scraper (carriers/imile).
+# iMile's ``trackStage`` -> canonical ParcelStatus.
 _STAGE_MAP: dict[int, ParcelStatus] = {
     1001: ParcelStatus.REGISTERED,  # order created, iMile has no parcel yet
     2005: ParcelStatus.IN_TRANSIT,  # picked up from the sender
     2004: ParcelStatus.IN_TRANSIT,  # received at a centre
     1002: ParcelStatus.IN_TRANSIT,  # flights, customs, centres
     1003: ParcelStatus.IN_TRANSIT,  # "Delivery": the text decides, see below
-    2060: ParcelStatus.DELIVERED,
+    2060: ParcelStatus.DELIVERED,  # also used for returns: the text decides
     2067: ParcelStatus.DELIVERED,
     2084: ParcelStatus.RETURNING,  # third failed attempt
     1008: ParcelStatus.RETURNING,
     2065: ParcelStatus.RETURNING,  # back at the sender
 }
-_FINAL_STAGES = frozenset({2060, 2067, 2084, 1008, 2065})
+_FINAL_STAGES = frozenset({2084, 1008, 2065})
+# Not seen on a real parcel yet: reported once when they decide a status.
+_UNSEEN_STAGES = frozenset({2005, 2067, 2084})
+
+# A round that is driven again later; not a failed attempt.
+_POSTPONED = r"route not completed|lack of capacity"
 
 # What a scan's text says beyond its stage; the first match wins.
 _TEXT_RULES: tuple[tuple[re.Pattern[str], ParcelStatus], ...] = tuple(
     (re.compile(pattern, re.IGNORECASE), status)
     for pattern, status in (
-        (r"^delivered\b|delivered successfully", ParcelStatus.DELIVERED),
+        (r"returned to (the )?sender", ParcelStatus.RETURNING),
+        (rf"^loading completed|{_POSTPONED}", ParcelStatus.IN_TRANSIT),
+        (
+            r"^delivered\b|delivered successfully|package was received",
+            ParcelStatus.DELIVERED,
+        ),
         (r"pickup code|collect your parcel", ParcelStatus.AT_PICKUP_POINT),
         (r"\bout for delivery\b", ParcelStatus.OUT_FOR_DELIVERY),
         (
             r"attempt finished|fail|not at home|cannot be contacted|switch off"
             r"|wrong |^wa-|bad address|refuse|wants to change location"
-            r"|route not completed|bad weather|need to return|lost order",
+            r"|bad weather|need to return|invalid number|uncontactable"
+            r"|store is closed",
             ParcelStatus.PROBLEM,
         ),
     )
@@ -67,7 +76,7 @@ _TEXT_RULES: tuple[tuple[re.Pattern[str], ParcelStatus], ...] = tuple(
 _NOT_A_MOVE = re.compile(
     r"^flight schedule|scheduled to|^scheduled delivery|change of delivery time"
     r"|inventory count|delivery method has been confirmed|^out of sto"
-    r"|pick-up task has been cancelled",
+    r"|pick-up task has been cancelled|lost order",
     re.IGNORECASE,
 )
 _SCHEDULED_DAY = re.compile(r"scheduled to\W*(\d{4}-\d{2}-\d{2})", re.IGNORECASE)
@@ -75,6 +84,18 @@ _SCHEDULED_DAY = re.compile(r"scheduled to\W*(\d{4}-\d{2}-\d{2})", re.IGNORECASE
 # Logged once per session, so a chatty parcel does not flood the log.
 _unmapped_stages_logged: set[str] = set()
 _unparseable_times_logged: set[str] = set()
+_unseen_logged: set[str] = set()
+
+
+def _warn_unseen(what: str) -> None:
+    """Ask once per session to report a mapping no real parcel has confirmed."""
+    if what not in _unseen_logged:
+        _unseen_logged.add(what)
+        _LOGGER.warning(
+            "iMile %s decided a parcel's status, which has not been confirmed on a"
+            " real parcel yet; please report whether it was right",
+            what,
+        )
 
 
 def event_text(event: dict) -> str | None:
@@ -101,11 +122,13 @@ def _sentence(event: dict) -> str:
 def map_event_status(event: dict) -> ParcelStatus | None:
     """Return the status a scan puts the parcel in, or ``None`` if it moves nothing."""
     stage = event.get("trackStage")
+    number: int | None = None
     sentence = _sentence(event)
     mapped: ParcelStatus | None = None
     if stage is not None:
         try:
-            mapped = _STAGE_MAP[int(str(stage))]
+            number = int(str(stage))
+            mapped = _STAGE_MAP[number]
         except (KeyError, ValueError):
             if str(stage) not in _unmapped_stages_logged:
                 _unmapped_stages_logged.add(str(stage))
@@ -115,13 +138,21 @@ def map_event_status(event: dict) -> ParcelStatus | None:
                     event.get("trackStageTx"),
                 )
         else:
-            if int(str(stage)) in _FINAL_STAGES:
+            if number in _FINAL_STAGES:
+                if number in _UNSEEN_STAGES:
+                    _warn_unseen(f"stage {number}")
                 return mapped
     if _NOT_A_MOVE.search(sentence):
         return None
     for pattern, status in _TEXT_RULES:
         if pattern.search(sentence):
+            if status is ParcelStatus.AT_PICKUP_POINT:
+                _warn_unseen("pickup text")
             return status
+    if number in _UNSEEN_STAGES:
+        _warn_unseen(f"stage {number}")
+    elif mapped is ParcelStatus.DELIVERED:
+        _warn_unseen(f"stage {number} with an unfamiliar text")
     if mapped is None and re.search(
         r"clearance|received|arrived|shipped", sentence, re.IGNORECASE
     ):
@@ -195,6 +226,7 @@ def scheduled_day(timeline: list[tuple[datetime, str, dict]]) -> str | None:
         if any(
             moment.date().isoformat() > match.group(1)
             or map_event_status(event) is ParcelStatus.PROBLEM
+            or re.search(_POSTPONED, _sentence(event), re.IGNORECASE)
             for moment, _, event in later
         ):
             return None
@@ -323,13 +355,16 @@ def is_pickup(
     )
 
 
-def normalize_parcel(raw: dict, *, include_history: bool = False) -> dict:
+def normalize_parcel(
+    raw: dict, *, tracking_code: str | None = None, include_history: bool = False
+) -> dict:
     """Return a carrier-agnostic parcel dict with the payload under ``raw``.
 
     The keys are the suite's contract: always all of them, in this order, with
-    ``None`` for what iMile does not expose.
+    ``None`` for what iMile does not expose. ``tracking_code`` is the number the
+    user asked for; iMile can answer it with a waybill number of its own.
     """
-    barcode = raw.get("waybillNo")
+    barcode = tracking_code or raw.get("waybillNo")
     timeline = _timeline(raw)
     moves = [
         (iso, event, status)

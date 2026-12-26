@@ -152,6 +152,8 @@ class ImileCoordinator(DataUpdateCoordinator[list[dict]]):
         # dropping its sensor. Lives for the integration's lifetime (resets on
         # restart).
         self._raw_cache: dict[str, dict] = {}
+        # Codes whose failed fetch was already logged as a warning this session.
+        self._fetch_warned: set[str] = set()
         # Tracking codes confirmed delivered on a prior refresh — excluded
         # from the fetch this cycle since a delivered parcel's payload can
         # never change again. Keyed on the code the request was made with,
@@ -278,7 +280,13 @@ class ImileCoordinator(DataUpdateCoordinator[list[dict]]):
                 if not isinstance(result, (ImileApiError, aiohttp.ClientError)):
                     raise result
                 errors += 1
-                _LOGGER.warning("iMile fetch failed for %s: %s", code, result)
+                _LOGGER.log(
+                    logging.DEBUG if code in self._fetch_warned else logging.WARNING,
+                    "iMile fetch failed for %s: %s",
+                    code,
+                    result,
+                )
+                self._fetch_warned.add(code)
                 cached = self._raw_cache.get(code)
                 if cached is not None:
                     raws_by_code[code] = cached
@@ -287,12 +295,9 @@ class ImileCoordinator(DataUpdateCoordinator[list[dict]]):
             if result is None:
                 # Nothing known (yet): keep prior data if there is any, otherwise
                 # show a placeholder so the user sees the parcel they asked for.
-                raws_by_code[code] = self._raw_cache.get(code) or {"waybillNo": code}
+                raws_by_code[code] = self._raw_cache.get(code) or {}
                 continue
 
-            # iMile can answer a partner's reference with its own waybill number;
-            # the sensor keeps the number the user asked for.
-            result = {**result, "waybillNo": code}
             self._raw_cache[code] = result
             raws_by_code[code] = result
 
@@ -312,7 +317,9 @@ class ImileCoordinator(DataUpdateCoordinator[list[dict]]):
             (
                 code,
                 self._apply_contents(
-                    normalize_parcel(raw, include_history=include_history)
+                    normalize_parcel(
+                        raw, tracking_code=code, include_history=include_history
+                    )
                 ),
             )
             for code, raw in raws_by_code.items()

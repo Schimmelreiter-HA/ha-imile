@@ -70,7 +70,7 @@ class ImileConfigFlow(ConfigFlow, domain=DOMAIN):
         """Create the iMile hub — single instance, no input needed.
 
         Tracking is keyed on the tracking code alone (no account, no postal
-        code — iMile's endpoint takes ``trackNumber`` only), so there is
+        code — iMile's endpoint takes ``wayBillNo`` only), so there is
         nothing to ask at setup: the entry is created straight away and
         parcels are added afterwards via the options flow, the
         ``imile.track_parcel`` service or a dashboard button.
